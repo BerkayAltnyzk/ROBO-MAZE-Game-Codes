@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Robo Maze Comic</title>
+  <style>
+    :root {
+      --purple: #2b0f5e;
+      --purple-2: #4c1d95;
+      --ink: #090612;
+      --gold: #facc15;
+      --blue: #2563eb;
+      --red: #ef233c;
+      --cream: #fef9c3;
+    }
+    * { box-sizing: border-box; font-family: "Impact", "Trebuchet MS", sans-serif; }
+    body {
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(250,204,21,0.18), transparent 36%),
+        radial-gradient(circle at 86% 85%, rgba(37,99,235,0.28), transparent 42%),
+        linear-gradient(160deg, #12042b, var(--purple));
+      color: var(--cream);
+      display: flex; flex-direction: column; align-items: center;
+      padding: 14px; gap: 12px;
+    }
+    .panel {
+      background: var(--purple);
+      border: 4px solid var(--ink);
+      box-shadow: 8px 8px 0 var(--ink);
+      border-radius: 6px;
+    }
+    .topbar {
+      width: min(1300px, 100%);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; padding: 10px 14px;
+      background: linear-gradient(90deg, var(--purple-2), var(--blue));
+    }
+    .hud { display: flex; flex-wrap: wrap; gap: 14px; font-size: 17px; letter-spacing: .5px; color: var(--gold); }
+    button, input {
+      border: 3px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      font-weight: 900; letter-spacing: .4px; cursor: pointer;
+    }
+    button { padding: 8px 13px; background: var(--gold); color: var(--ink); }
+    button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--ink); }
+    button.blue { background: var(--blue); color: #fff; }
+    button.red { background: var(--red); color: #fff; }
+    .main {
+      width: min(1300px, 100%);
+      display: grid; grid-template-columns: 1fr 430px; gap: 14px;
+    }
+    @media (max-width: 980px) { .main { grid-template-columns: 1fr; } }
+    .board-wrap { padding: 10px; background: #12042a; }
+    canvas {
+      width: 100%; height: auto; aspect-ratio: 4 / 3; display: block;
+      border: 3px solid var(--gold); background: #120529;
+    }
+    .editor { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+    .editor-title {
+      display: flex; justify-content: space-between; align-items: center;
+      color: var(--gold); font-size: 18px; letter-spacing: 1px;
+    }
+    .snippets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .snippets button { padding: 6px 8px; font-size: 12px; }
+    textarea {
+      width: 100%; min-height: 310px;
+      background: #0b0714; color: var(--gold);
+      border: 3px solid var(--gold); padding: 10px;
+      font-family: Consolas, "Courier New", monospace; font-size: 15px; line-height: 1.45;
+      resize: vertical;
+    }
+    .run-row { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 20;
+      background: rgba(14, 5, 36, 0.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; padding: 20px; text-align: center;
+    }
+    .overlay.hidden { display: none; }
+    .logo {
+      margin: 0; font-size: clamp(40px, 6.5vw, 68px); color: var(--gold);
+      text-shadow: 5px 5px 0 var(--ink), -2px -2px 0 var(--ink);
+      letter-spacing: 2px;
+    }
+    input {
+      padding: 10px 12px; width: 280px; text-align: center;
+      background: #0b0714; color: #fff; cursor: text;
+      font-family: "Trebuchet MS", sans-serif;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 30;
+      background: rgba(8, 4, 18, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: min(740px, 100%); max-height: 85vh; overflow: auto;
+      padding: 20px; font-family: "Trebuchet MS", sans-serif; line-height: 1.5;
+    }
+    .modal h2, .modal h3 { font-family: "Impact", sans-serif; color: var(--gold); margin: 0 0 8px; letter-spacing: .8px; }
+    .modal code { background: #0b0714; color: var(--gold); padding: 2px 6px; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border-bottom: 1px solid rgba(250,204,21,0.28); padding: 8px; text-align: left; }
+    .row { display: flex; gap: 9px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="overlay" id="menuOverlay">
+    <h1 class="logo">ROBO MAZE</h1>
+    <div style="font-size:16px;color:var(--cream);opacity:.9;font-family:'Trebuchet MS',sans-serif;">
+      COMIC EDITION — PROGRAM THE ROBOT TO REACH EXIT
+    </div>
+    <input id="playerNameInput" maxlength="20" placeholder="Player name (e.g. Yakup)" />
+    <div class="row">
+      <button type="button" id="btnCampaign">CAMPAIGN</button>
+      <button type="button" class="red" id="btnEndless">ENDLESS</button>
+      <button type="button" id="btnHowMenu">HOW TO PLAY</button>
+      <button type="button" class="blue" id="btnScores">SCORES</button>
+    </div>
+  </div>
+
+  <div class="topbar panel">
+    <div class="row">
+      <button type="button" class="red" id="btnGiveUp">I GIVE UP</button>
+      <button type="button" class="blue" id="btnMenu">MENU</button>
+      <button type="button" id="btnHowTop">HOW TO PLAY</button>
+      <button type="button" class="blue" id="btnBgm">BGM: OFF</button>
+    </div>
+    <div class="hud">
+      <span id="modeTxt">MODE: CAMPAIGN</span>
+      <span id="stageTxt">STAGE: 1/4</span>
+      <span id="scoreTxt">SCORE: 0</span>
+      <span id="heartsTxt">HEARTS: 3</span>
+      <span id="timerTxt">TIME: --:--</span>
+    </div>
+    <div id="statusTxt" style="color:var(--gold);font-size:16px;">READY</div>
+  </div>
+
+  <div class="main">
+    <div class="panel board-wrap">
+      <canvas id="gameCanvas" width="840" height="630"></canvas>
+    </div>
+
+    <div class="panel editor">
+      <div class="editor-title">
+        <span>CODE EDITOR</span>
+        <span style="font-size:12px;color:var(--cream);opacity:.85;">JAVA SYNTAX</span>
+      </div>
+      <div class="snippets">
+        <button type="button" class="blue" data-snip="MOVE()">MOVE()</button>
+        <button type="button" class="blue" data-snip="TURN_RIGHT()">TURN_RIGHT()</button>
+        <button type="button" class="blue" data-snip="TURN_LEFT()">TURN_LEFT()</button>
+        <button type="button" class="blue" data-snip="REPEAT(2) {
+  MOVE()
+}">REPEAT()</button>
+        <button type="button" class="blue" data-snip="WHILE !AT_EXIT() {
+  IF FRONT_OPEN() {
+    MOVE()
+  } ELSE {
+    TURN_RIGHT()
+  }
+}">WHILE / IF</button>
+        <button type="button" class="blue" data-snip="DEF STEP2() {
+  MOVE()
+  MOVE()
+}">DEF()</button>
+      </div>
+      <textarea id="codeEditor">MOVE()</textarea>
+      <div class="run-row">
+        <button type="button" class="blue" id="btnReset">RESET</button>
+        <button type="button" id="btnRun">GO!</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="howModal">
+    <div class="panel modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2>HOW TO PLAY</h2>
+        <button type="button" class="red" id="btnCloseHow">CLOSE</button>
+      </div>
+      <p>Guide the robot from its start tile to <strong>EXIT</strong> using commands in the editor.</p>
+      <h3>Commands</h3>
+      <ul>
+        <li><code>MOVE()</code> — Move 1 tile forward. Hitting a wall costs 1 heart.</li>
+        <li><code>TURN_RIGHT()</code> / <code>TURN_LEFT()</code> — Rotate 90°.</li>
+        <li><code>REPEAT(n) { ... }</code> — Repeat a block <code>n</code> times.</li>
+        <li><code>WHILE cond { ... }</code> — Loop while condition is true (max 400 steps).</li>
+        <li><code>IF cond { ... } ELSE { ... }</code> — Branch based on condition.</li>
+        <li><code>DEF name() { ... }</code> — Define a reusable command block.</li>
+      </ul>
+      <h3>Conditions</h3>
+      <p><code>WALL_AHEAD()</code>, <code>FRONT_OPEN()</code>, <code>RIGHT_OPEN()</code>, <code>LEFT_OPEN()</code>, <code>AT_EXIT()</code>, <code>!AT_EXIT()</code></p>
+      <h3>Modes</h3>
+      <p><strong>CAMPAIGN:</strong> 4 stages. <strong>ENDLESS:</strong> 5-minute timer, 20 medium mazes, +10 score per stage; scores sync to Supabase.</p>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="scoresModal">
+    <div class="panel modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2>ENDLESS SCORES</h2>
+        <button type="button" class="red" id="btnCloseScores">CLOSE</button>
+      </div>
+      <div id="scoreSourceNote" style="font-size:13px;opacity:.85;margin-top:4px;"></div>
+      <table>
+        <thead><tr><th>#</th><th>PLAYER</th><th>SCORE</th><th>STAGE</th><th>DATE</th></tr></thead>
+        <tbody id="scoresBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+const SUPABASE_URL = "https://xmckvbxaveteozkuftoa.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhtY2t2YnhhdmV0ZW96a3VmdG9hIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMDIzNzYsImV4cCI6MjExMzg3ODM3Nn0.9GuS-XTXBYlsPgRiOZ-mVZjMvoiFkA7SOCpXnhBxgZk";
+
+const CAMPAIGN = [
+  { dir: 1, grid: [
+    [1,1,1,1,1,1,1,1],[1,2,0,0,1,0,3,1],[1,1,1,0,1,0,1,1],[1,0,0,0,0,0,1,1],
+    [1,0,1,1,1,0,0,1],[1,0,0,0,1,1,0,1],[1,1,1,0,0,0,0,1],[1,1,1,1,1,1,1,1]
+  ]},
+  { dir: 1, grid: [
+    [1,1,1,1,1,1,1,1],[1,2,0,1,0,0,0,1],[1,0,0,1,0,1,0,1],[1,0,1,1,0,1,0,1],
+    [1,0,0,0,0,0,0,1],[1,1,0,1,1,1,0,1],[1,3,0,0,0,1,0,1],[1,1,1,1,1,1,1,1]
+  ]},
+  { dir: 1, grid: [
+    [1,1,1,1,1,1,1,1],[1,0,0,0,1,0,3,1],[1,0,1,0,1,0,1,1],[1,2,0,0,0,0,0,1],
+    [1,1,1,0,1,1,0,1],[1,0,0,0,0,1,0,1],[1,0,1,1,0,0,0,1],[1,1,1,1,1,1,1,1]
+  ]},
+  { dir: 0, grid: [
+    [1,1,1,1,1,1,1,1],[1,3,0,1,0,0,0,1],[1,1,0,1,0,1,0,1],[1,0,0,0,0,1,0,1],
+    [1,0,1,1,0,0,0,1],[1,0,0,1,1,1,0,1],[1,1,0,0,0,0,2,1],[1,1,1,1,1,1,1,1]
+  ]}
+];
+
+function makeMaze(dir, sr, sc, er, ec, walls) {
+  const g = Array.from({ length: 8 }, (_, r) =>
+    Array.from({ length: 8 }, (_, c) => (r === 0 || c === 0 || r === 7 || c === 7 ? 1 : 0))
+  );
+  walls.forEach(([r, c]) => { g[r][c] = 1; });
+  g[sr][sc] = 2;
+  g[er][ec] = 3;
+  return { dir, grid: g };
+}
+
+const ENDLESS_POOL = [
+  ...CAMPAIGN,
+  makeMaze(1, 1, 1, 6, 6, [[1,3],[2,3],[3,3],[5,1],[5,2],[5,4],[5,5],[2,5],[3,5]]),
+  makeMaze(2, 1, 2, 6, 1, [[2,1],[2,2],[2,4],[2,5],[4,2],[4,3],[4,4],[4,6],[6,3],[6,5]]),
+  makeMaze(1, 3, 1, 1, 6, [[1,3],[2,3],[3,3],[4,1],[4,2],[4,4],[5,5],[6,2],[6,3]]),
+  makeMaze(0, 6, 1, 1, 6, [[5,1],[5,2],[4,3],[3,3],[2,3],[2,4],[2,5],[5,5],[4,6]]),
+  makeMaze(3, 1, 6, 6, 1, [[1,4],[2,4],[3,4],[3,3],[3,2],[5,2],[5,3],[5,4],[5,5]]),
+  makeMaze(1, 1, 1, 3, 6, [[1,4],[2,1],[2,2],[2,4],[4,2],[4,3],[4,4],[4,5],[6,3]]),
+  makeMaze(2, 1, 5, 6, 5, [[2,2],[2,3],[2,4],[2,5],[4,1],[4,2],[4,4],[4,5],[5,3]]),
+  makeMaze(1, 6, 1, 2, 6, [[5,1],[4,2],[3,2],[2,2],[2,4],[4,4],[5,4],[5,5],[3,6]]),
+  makeMaze(0, 6, 6, 1, 1, [[5,6],[4,5],[4,4],[4,3],[2,3],[2,2],[3,1],[5,2],[6,3]]),
+  makeMaze(1, 1, 2, 5, 6, [[1,5],[2,1],[2,2],[3,3],[3,4],[5,1],[5,2],[5,4],[6,4]]),
+  makeMaze(3, 6, 6, 1, 3, [[6,4],[5,4],[4,4],[3,4],[2,2],[2,3],[2,5],[4,1],[4,2]]),
+  makeMaze(2, 1, 1, 6, 4, [[1,3],[2,1],[2,2],[3,3],[4,4],[4,5],[5,1],[5,2],[6,2]]),
+  makeMaze(1, 2, 1, 6, 5, [[1,4],[2,3],[3,1],[3,3],[4,5],[5,2],[5,3],[6,2],[6,3]]),
+  makeMaze(0, 5, 1, 1, 5, [[6,1],[4,1],[4,2],[3,3],[2,3],[2,4],[4,5],[5,4],[5,5]]),
+  makeMaze(1, 1, 1, 6, 3, [[2,2],[2,3],[2,4],[4,1],[4,2],[4,4],[5,5],[6,1],[6,5]]),
+  makeMaze(3, 1, 6, 5, 1, [[1,3],[2,5],[3,2],[3,3],[3,4],[5,3],[5,4],[6,2],[6,5]])
+];
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const BASE_W = 840, BASE_H = 630;
+
+function syncDpr() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = BASE_W * dpr;
+  canvas.height = BASE_H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+syncDpr();
+window.addEventListener("resize", syncDpr);
+
+let mode = "CAMPAIGN", stage = 1, levelIdx = 0, lives = 3, score = 0, timeLeft = 300;
+let grid = [], robot = { r: 1, c: 1, dir: 1 }, anim = { r: 1, c: 1, angle: Math.PI / 2 };
+let trail = [], queue = [], stepTimer = null, clockTimer = null, rafId = null;
+let wasted = false, wastedReason = "", scoreSaved = false, running = false, boom = null;
+
+const bgImgs = {};
+["robo_maze.png", "robo_maze2.png", "robo_maze3.png"].forEach((name) => {
+  const im = new Image();
+  im.src = name;
+  im.onload = () => { bgImgs[name] = im; };
+});
+
+const bgmAudio = new Audio("bgm.wav");
+bgmAudio.loop = true;
+let bgmOn = false;
+
+function playerName() {
+  return (document.getElementById("playerNameInput").value || "PLAYER").trim().slice(0, 20) || "PLAYER";
+}
+
+function insertSnippet(text) {
+  const ta = document.getElementById("codeEditor");
+  ta.value += (ta.value && !ta.value.endsWith("\n") ? "\n" : "") + text + "\n";
+  ta.focus();
+}
+
+function openMenu() {
+  saveEndlessIfNeeded();
+  stopTimers();
+  document.getElementById("menuOverlay").classList.remove("hidden");
+}
+
+function startCampaign(idx) {
+  stopTimers();
+  mode = "CAMPAIGN"; levelIdx = idx; stage = idx + 1; lives = 3; score = 0; scoreSaved = true; wasted = false; wastedReason = "";
+  document.getElementById("menuOverlay").classList.add("hidden");
+  loadLevel();
+}
+
+function startEndless() {
+  stopTimers();
+  mode = "ENDLESS"; stage = 1; lives = 3; score = 0; timeLeft = 300; scoreSaved = false; wasted = false; wastedReason = "";
+  levelIdx = Math.floor(Math.random() * ENDLESS_POOL.length);
+  document.getElementById("menuOverlay").classList.add("hidden");
+  loadLevel();
+  clockTimer = setInterval(() => {
+    timeLeft--;
+    if (timeLeft <= 0) { timeLeft = 0; lives = 0; triggerWasted("TIME UP!"); }
+    updateHud();
+  }, 1000);
+}
+
+function loadLevel() {
+  stopStep();
+  running = false; wasted = false; wastedReason = ""; boom = null; trail = [];
+  const src = mode === "CAMPAIGN" ? CAMPAIGN[levelIdx] : ENDLESS_POOL[levelIdx];
+  grid = src.grid.map((row) => row.slice());
+  robot.dir = src.dir;
+  for (let r = 0; r < grid.length; r++) {
+    for (let c = 0; c < grid[r].length; c++) {
+      if (grid[r][c] === 2) { robot.r = r; robot.c = c; }
+    }
+  }
+  anim.r = robot.r; anim.c = robot.c; anim.angle = robot.dir * Math.PI / 2;
+  trail.push({ r: robot.r, c: robot.c });
+  updateHud();
+  setStatus("READY");
+}
+
+function resetLevel() { if (!wasted) loadLevel(); }
+function stopStep() { if (stepTimer) { clearInterval(stepTimer); stepTimer = null; } }
+function stopTimers() { stopStep(); if (clockTimer) { clearInterval(clockTimer); clockTimer = null; } }
+
+function updateHud() {
+  document.getElementById("modeTxt").textContent = "MODE: " + mode;
+  document.getElementById("stageTxt").textContent = mode === "CAMPAIGN"
+    ? "STAGE: " + stage + "/" + CAMPAIGN.length
+    : "STAGE: " + stage;
+  document.getElementById("scoreTxt").textContent = "SCORE: " + score;
+  document.getElementById("heartsTxt").textContent = "HEARTS: " + lives;
+  const m = String(Math.floor(timeLeft / 60)).padStart(2, "0");
+  const s = String(timeLeft % 60).padStart(2, "0");
+  document.getElementById("timerTxt").textContent = mode === "ENDLESS" ? "TIME: " + m + ":" + s : "TIME: --:--";
+}
+
+function setStatus(msg) { document.getElementById("statusTxt").textContent = msg; }
+function blocked(r, c) { return r < 0 || r >= grid.length || c < 0 || c >= grid[0].length || grid[r][c] === 1; }
+
+function evalCond(cond) {
+  const dirs = [[-1,0],[0,1],[1,0],[0,-1]];
+  const [dr, dc] = dirs[robot.dir];
+  const [rr, rc] = dirs[(robot.dir + 1) % 4];
+  const [lr, lc] = dirs[(robot.dir + 3) % 4];
+  const atExit = grid[robot.r][robot.c] === 3;
+  switch (cond) {
+    case "WALL_AHEAD()": return blocked(robot.r + dr, robot.c + dc);
+    case "!WALL_AHEAD()": case "FRONT_OPEN()": return !blocked(robot.r + dr, robot.c + dc);
+    case "RIGHT_OPEN()": return !blocked(robot.r + rr, robot.c + rc);
+    case "LEFT_OPEN()": return !blocked(robot.r + lr, robot.c + lc);
+    case "AT_EXIT()": return atExit;
+    case "!AT_EXIT()": case "NOT_AT_EXIT()": return !atExit;
+    default: return false;
+  }
+}
+
+function parseProgram(raw) {
+  const lines = raw.split(/\r?\n/).map((l) => l.trim().toUpperCase()).filter(Boolean);
+  const defs = {}, top = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith("DEF ") && lines[i].endsWith("() {")) {
+      const name = lines[i].slice(4, -4).trim();
+      const body = [];
+      let depth = 1;
+      while (++i < lines.length) {
+        if (lines[i].endsWith("{")) depth++;
+        if (lines[i] === "}") { depth--; if (depth === 0) break; }
+        body.push(lines[i]);
+      }
+      defs[name] = body;
+    } else top.push(lines[i]);
+  }
+  return expand(top, defs, 0);
+}
+
+function expand(lines, defs, depth) {
+  if (depth > 32) throw new Error("DEPTH LIMIT");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l === "MOVE()" || l === "TURN_RIGHT()" || l === "TURN_LEFT()") out.push({ type: "CMD", cmd: l });
+    else if (l.startsWith("REPEAT(") && l.endsWith("{")) {
+      const count = Math.max(0, Math.min(200, parseInt(l.slice(7, l.indexOf(")")), 10) || 0));
+      const { block, nextIdx } = readBlock(lines, i);
+      i = nextIdx;
+      const inner = expand(block, defs, depth + 1);
+      for (let k = 0; k < count; k++) out.push(...inner);
+    } else if (l.startsWith("WHILE ") && l.endsWith("{")) {
+      const cond = l.slice(6, -1).trim();
+      const { block, nextIdx } = readBlock(lines, i);
+      i = nextIdx;
+      out.push({ type: "WHILE", cond, body: expand(block, defs, depth + 1), guard: 0 });
+    } else if (l.startsWith("IF ") && l.endsWith("{")) {
+      const cond = l.slice(3, -1).trim();
+      const { thenBlock, elseBlock, nextIdx } = readIfBlock(lines, i);
+      i = nextIdx;
+      out.push({ type: "IF", cond, thenBody: expand(thenBlock, defs, depth + 1), elseBody: expand(elseBlock, defs, depth + 1) });
+    } else if (l.endsWith("()") && defs[l.slice(0, -2)]) {
+      out.push(...expand(defs[l.slice(0, -2)], defs, depth + 1));
+    } else throw new Error("UNKNOWN: " + l);
+  }
+  return out;
+}
+
+function readBlock(lines, start) {
+  const block = [];
+  let depth = 1, i = start + 1;
+  for (; i < lines.length; i++) {
+    if (lines[i].endsWith("{")) depth++;
+    if (lines[i] === "}") { depth--; if (depth === 0) break; }
+    block.push(lines[i]);
+  }
+  return { block, nextIdx: i };
+}
+
+function readIfBlock(lines, start) {
+  const thenBlock = [], elseBlock = [];
+  let inElse = false, depth = 1, i = start + 1;
+  for (; i < lines.length; i++) {
+    if (lines[i] === "} ELSE {" && depth === 1) { inElse = true; continue; }
+    if (lines[i].endsWith("{")) depth++;
+    if (lines[i] === "}") { depth--; if (depth === 0) break; }
+    (inElse ? elseBlock : thenBlock).push(lines[i]);
+  }
+  return { thenBlock, elseBlock, nextIdx: i };
+}
+
+function runProgram() {
+  if (running || wasted) return;
+  loadLevel();
+  try { queue = parseProgram(document.getElementById("codeEditor").value); }
+  catch (e) { failAttempt(e.message); return; }
+  running = true;
+  setStatus("RUNNING...");
+  stepTimer = setInterval(stepOnce, 320);
+}
+
+function stepOnce() {
+  while (queue.length) {
+    const item = queue.shift();
+    if (item.type === "CMD") {
+      if (item.cmd === "TURN_RIGHT()") robot.dir = (robot.dir + 1) % 4;
+      if (item.cmd === "TURN_LEFT()") robot.dir = (robot.dir + 3) % 4;
+      if (item.cmd === "MOVE()") {
+        const dr = robot.dir === 2 ? 1 : robot.dir === 0 ? -1 : 0;
+        const dc = robot.dir === 1 ? 1 : robot.dir === 3 ? -1 : 0;
+        const nr = robot.r + dr, nc = robot.c + dc;
+        if (blocked(nr, nc)) {
+          boom = { r: robot.r + dr * 0.45, c: robot.c + dc * 0.45, t: 1 };
+          failAttempt("WALL CRASH!");
+          return;
+        }
+        robot.r = nr; robot.c = nc; trail.push({ r: nr, c: nc });
+        if (grid[nr][nc] === 3) { stageClear(); return; }
+      }
+      return;
+    }
+    if (item.type === "IF") {
+      const chosen = evalCond(item.cond) ? item.thenBody : item.elseBody;
+      queue.unshift(...chosen.map(cloneNode));
+    }
+    if (item.type === "WHILE" && evalCond(item.cond)) {
+      item.guard++;
+      if (item.guard > 400) { failAttempt("WHILE LIMIT!"); return; }
+      queue.unshift(...item.body.map(cloneNode), item);
+    }
+  }
+  stopStep(); running = false;
+  if (grid[robot.r][robot.c] === 3) stageClear();
+  else failAttempt("OUT OF COMMANDS!");
+}
+
+function cloneNode(n) {
+  if (n.type === "CMD") return Object.assign({}, n);
+  if (n.type === "IF") return { type: "IF", cond: n.cond, thenBody: n.thenBody.map(cloneNode), elseBody: n.elseBody.map(cloneNode) };
+  return { type: "WHILE", cond: n.cond, body: n.body.map(cloneNode), guard: 0 };
+}
+
+function failAttempt(msg) {
+  stopStep(); running = false; lives--; updateHud();
+  if (lives <= 0) { triggerWasted(msg); return; }
+  setStatus(msg + " (" + lives + " LEFT)");
+}
+
+function triggerWasted(msg) {
+  stopTimers(); running = false; wasted = true; wastedReason = msg;
+  saveEndlessIfNeeded();
+  setStatus("WASTED!");
+  canvas.onclick = () => { canvas.onclick = null; openMenu(); };
+}
+
+function stageClear() {
+  stopStep(); running = false;
+  if (mode === "ENDLESS") {
+    score += 10; stage++; updateHud();
+    levelIdx = (levelIdx + 1 + Math.floor(Math.random() * (ENDLESS_POOL.length - 1))) % ENDLESS_POOL.length;
+    alert("STAGE CLEAR! +10 SCORE");
+    loadLevel();
+  } else if (levelIdx + 1 < CAMPAIGN.length) {
+    levelIdx++; stage++;
+    alert("STAGE CLEAR!");
+    loadLevel();
+  } else {
+    alert("CAMPAIGN COMPLETE!");
+    openMenu();
+  }
+}
+
+async function saveEndlessIfNeeded() {
+  if (mode !== "ENDLESS" || scoreSaved) return;
+  scoreSaved = true;
+  const entry = { player_name: playerName(), score, stage, created_at: new Date().toISOString() };
+  const local = JSON.parse(localStorage.getItem("endless_scores") || "[]");
+  local.push(entry);
+  localStorage.setItem("endless_scores", JSON.stringify(local));
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
+  try {
+    await fetch(SUPABASE_URL + "/rest/v1/endless_scores", {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": "Bearer " + SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal"
+      },
+      body: JSON.stringify({ player_name: entry.player_name, score: entry.score, stage: entry.stage })
+    });
+  } catch (err) { console.error("Supabase save error:", err); }
+}
+
+async function openScores() {
+  const body = document.getElementById("scoresBody");
+  const note = document.getElementById("scoreSourceNote");
+  note.textContent = "";
+  let rows = [];
+  if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+    try {
+      const res = await fetch(
+        SUPABASE_URL + "/rest/v1/endless_scores?select=player_name,score,stage,created_at&order=score.desc,stage.desc,created_at.desc&limit=50",
+        { headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY } }
+      );
+      if (res.ok) { rows = await res.json(); note.textContent = "Source: Supabase (Live)"; }
+      else { note.textContent = "Supabase HTTP " + res.status + " — showing localStorage"; }
+    } catch (err) { note.textContent = "Supabase unreachable — showing localStorage"; console.error(err); }
+  }
+  if (!rows.length) {
+    rows = JSON.parse(localStorage.getItem("endless_scores") || "[]").sort((a, b) => b.score - a.score || b.stage - a.stage);
+    if (!note.textContent) note.textContent = "Source: Browser (localStorage)";
+  }
+  body.innerHTML = rows.map((r, i) =>
+    "<tr><td>#" + (i + 1) + "</td><td>" + esc(r.player_name) + "</td><td>" + r.score + "</td><td>" + r.stage + "</td><td>" + String(r.created_at).slice(0, 16).replace("T", " ") + "</td></tr>"
+  ).join("");
+  document.getElementById("scoresModal").classList.add("open");
+}
+
+function closeScores() { document.getElementById("scoresModal").classList.remove("open"); }
+function openHow() { document.getElementById("howModal").classList.add("open"); }
+function closeHow() { document.getElementById("howModal").classList.remove("open"); }
+function esc(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function shortestAngle(from, to) {
+  let diff = (to - from) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return from + diff * 0.28;
+}
+
+function drawFrame(now) {
+  const t = now * 0.001;
+  ctx.clearRect(0, 0, BASE_W, BASE_H);
+
+  const grad = ctx.createLinearGradient(0, 0, BASE_W, BASE_H);
+  grad.addColorStop(0, "#1c0842");
+  grad.addColorStop(1, "#0d0321");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, BASE_W, BASE_H);
+
+  ctx.fillStyle = "rgba(250,204,21,0.08)";
+  for (let y = 12; y < BASE_H; y += 22) {
+    for (let x = 12; x < BASE_W; x += 22) {
+      ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  const bg = bgImgs["robo_maze3.png"] || bgImgs["robo_maze2.png"] || bgImgs["robo_maze.png"];
+  if (bg) { ctx.globalAlpha = 0.16; ctx.drawImage(bg, 0, 0, BASE_W, BASE_H); ctx.globalAlpha = 1; }
+
+  const tile = Math.min((BASE_W - 48) / 8, (BASE_H - 48) / 8);
+  const ox = (BASE_W - tile * 8) / 2, oy = (BASE_H - tile * 8) / 2;
+
+  ctx.fillStyle = "#060212";
+  ctx.fillRect(ox + 9, oy + 9, tile * 8, tile * 8);
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const x = ox + c * tile, y = oy + r * tile;
+      const v = grid[r]?.[c] ?? 1;
+      if (v === 1) {
+        ctx.fillStyle = "#3b137a";
+        ctx.fillRect(x, y, tile, tile);
+        ctx.fillStyle = "#5b21b6";
+        ctx.fillRect(x + 4, y + 4, tile - 8, tile * 0.24);
+        ctx.fillStyle = "rgba(9,6,18,0.42)";
+        ctx.fillRect(x, y + tile * 0.72, tile, tile * 0.28);
+        ctx.strokeStyle = "rgba(250,204,21,0.16)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x + 12, y + tile - 12); ctx.lineTo(x + tile - 12, y + 12); ctx.stroke();
+      } else if (v === 3) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+        ctx.fillStyle = `rgb(${245 + pulse * 10}, ${158 + pulse * 45}, 11)`;
+        ctx.fillRect(x, y, tile, tile);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(x + 6, y + 6, tile - 12, tile - 12);
+        ctx.fillStyle = "#090612";
+        ctx.font = `bold ${Math.round(tile * 0.26)}px Impact`;
+        ctx.textAlign = "center";
+        ctx.fillText("EXIT", x + tile / 2, y + tile * 0.61);
+        ctx.textAlign = "left";
+      } else {
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#f8fafc" : "#eef2ff";
+        ctx.fillRect(x, y, tile, tile);
+        ctx.fillStyle = "rgba(43,15,94,0.08)";
+        ctx.fillRect(x + tile - 6, y, 6, tile);
+        ctx.fillRect(x, y + tile - 6, tile, 6);
+      }
+      ctx.strokeStyle = "#090612"; ctx.lineWidth = 3.5; ctx.strokeRect(x, y, tile, tile);
+    }
+  }
+
+  if (trail.length > 1) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(37,99,235,0.65)";
+    ctx.lineWidth = Math.max(4, tile * 0.11);
+    ctx.setLineDash([tile * 0.14, tile * 0.12]);
+    ctx.beginPath();
+    trail.forEach((p, i) => {
+      const px = ox + (p.c + 0.5) * tile, py = oy + (p.r + 0.5) * tile;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  anim.r += (robot.r - anim.r) * 0.28;
+  anim.c += (robot.c - anim.c) * 0.28;
+  anim.angle = shortestAngle(anim.angle, robot.dir * Math.PI / 2);
+
+  const cx = ox + (anim.c + 0.5) * tile;
+  const cy = oy + (anim.r + 0.5) * tile;
+  const s = tile * 0.74;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(anim.angle);
+
+  ctx.fillStyle = "#111827";
+  ctx.fillRect(-s * 0.52, -s * 0.54, s * 1.04, s * 0.18);
+  ctx.fillRect(-s * 0.52, s * 0.36, s * 1.04, s * 0.18);
+
+  ctx.fillStyle = "#2563eb";
+  ctx.beginPath();
+  ctx.roundRect(-s * 0.44, -s * 0.4, s * 0.88, s * 0.8, 10);
+  ctx.fill();
+  ctx.strokeStyle = "#090612"; ctx.lineWidth = 3.5; ctx.stroke();
+
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(-s * 0.04, -s * 0.28, s * 0.34, s * 0.56);
+  ctx.fillStyle = "#facc15";
+  ctx.fillRect(s * 0.06, -s * 0.2, s * 0.14, s * 0.14);
+  ctx.fillRect(s * 0.06, s * 0.06, s * 0.14, s * 0.14);
+
+  ctx.fillStyle = "#fef08a";
+  ctx.beginPath();
+  ctx.moveTo(s * 0.68, 0);
+  ctx.lineTo(s * 0.36, -s * 0.22);
+  ctx.lineTo(s * 0.36, s * 0.22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  if (boom && boom.t > 0) {
+    const bx = ox + (boom.c + 0.5) * tile;
+    const by = oy + (boom.r + 0.5) * tile;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(1.2 - boom.t * 0.2, 1.2 - boom.t * 0.2);
+    ctx.fillStyle = "#ef233c";
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const ang = (i * Math.PI) / 6;
+      const rad = i % 2 === 0 ? tile * 0.62 : tile * 0.26;
+      if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#090612"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = "#facc15"; ctx.font = "bold 16px Impact"; ctx.textAlign = "center";
+    ctx.fillText("BAM!", 0, 5);
+    ctx.restore();
+    boom.t -= 0.04;
+  }
+
+  if (wasted) {
+    ctx.fillStyle = "rgba(0,0,0,0.84)";
+    ctx.fillRect(0, BASE_H * 0.35, BASE_W, BASE_H * 0.26);
+    ctx.fillStyle = "#ef233c"; ctx.font = "bold 72px Impact"; ctx.textAlign = "center";
+    ctx.fillText("W A S T E D", BASE_W / 2, BASE_H * 0.52);
+    ctx.fillStyle = "#fef9c3"; ctx.font = "bold 20px Trebuchet MS";
+    ctx.fillText((wastedReason || "GAME OVER") + " — CLICK TO RETURN", BASE_W / 2, BASE_H * 0.58);
+    ctx.textAlign = "left";
+  }
+
+  rafId = requestAnimationFrame(drawFrame);
+}
+
+document.getElementById("btnCampaign").addEventListener("click", () => startCampaign(0));
+document.getElementById("btnEndless").addEventListener("click", startEndless);
+document.getElementById("btnScores").addEventListener("click", openScores);
+document.getElementById("btnCloseScores").addEventListener("click", closeScores);
+document.getElementById("btnHowMenu").addEventListener("click", openHow);
+document.getElementById("btnHowTop").addEventListener("click", openHow);
+document.getElementById("btnCloseHow").addEventListener("click", closeHow);
+document.getElementById("btnBgm").addEventListener("click", (e) => {
+  bgmOn = !bgmOn;
+  if (bgmOn) bgmAudio.play().catch(() => {}); else bgmAudio.pause();
+  e.target.textContent = "BGM: " + (bgmOn ? "ON" : "OFF");
+});
+document.getElementById("btnGiveUp").addEventListener("click", openMenu);
+document.getElementById("btnMenu").addEventListener("click", openMenu);
+document.getElementById("btnReset").addEventListener("click", resetLevel);
+document.getElementById("btnRun").addEventListener("click", runProgram);
+document.querySelectorAll("[data-snip]").forEach((btn) => {
+  btn.addEventListener("click", () => insertSnippet(btn.getAttribute("data-snip")));
+});
+
+loadLevel();
+rafId = requestAnimationFrame(drawFrame);
+</script>
+</body>
+</html>
